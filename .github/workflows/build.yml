@@ -21,7 +21,6 @@ jobs:
     - name: Install dependencies
       run: |
         brew install ldid xz
-        brew install dpkg || true
       timeout-minutes: 10
 
     - name: Install Theos
@@ -37,8 +36,6 @@ jobs:
         curl -fsSL https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz -o /tmp/sdk.tar.xz
         mkdir -p $HOME/theos/sdks
         tar -xf /tmp/sdk.tar.xz -C $HOME/theos/sdks
-        echo "Installed SDKs:"
-        ls $HOME/theos/sdks/
       timeout-minutes: 10
 
     - name: Build Tweak
@@ -47,13 +44,12 @@ jobs:
         export PATH=$HOME/theos/bin:$PATH
         make clean
         make FINALPACKAGE=1
-        make package FINALPACKAGE=1 || true
         mkdir -p output
-        DYLIB_PATH=$(find .theos/obj -name "VCam.dylib" -type f | head -1)
-        if [ -n "$DYLIB_PATH" ]; then
-          cp "$DYLIB_PATH" output/VCam.dylib
-        fi
-        cp packages/*.deb output/ 2>/dev/null || true
+        DYLIB_PATH=$(find .theos/obj -type f -name "VCam.dylib" ! -path "*.dSYM*" | head -1)
+        echo "Picked dylib: $DYLIB_PATH"
+        file "$DYLIB_PATH"
+        otool -L "$DYLIB_PATH"
+        cp "$DYLIB_PATH" output/VCam.dylib
         ls -lh output/
         test -f output/VCam.dylib
       timeout-minutes: 15
@@ -64,9 +60,3 @@ jobs:
         name: VCam-dylib
         path: output/VCam.dylib
         retention-days: 30
-
-    - name: Publish Release
-      env:
-        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        gh release create v1.0.0 output/VCam.dylib --title "VCam v1.0.0" --notes "Built VCam.dylib" --clobber || true
